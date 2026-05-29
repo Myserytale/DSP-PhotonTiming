@@ -96,8 +96,20 @@ class PhotonTimingAnalyzer:
         print(f"\n--- Studying Periodicity for {title} ---")
 
         d_times = np.diff(t_array)
+        positive_d = d_times[d_times > 0]
+
+        if positive_d.size == 0:
+            raise ValueError(f"No positive inter-arrival times found for {title}")
+
         cutoff_ps = 100000
-        filtered_d = d_times[(d_times > 0) & (d_times < cutoff_ps)]
+        filtered_d = positive_d[positive_d < cutoff_ps]
+
+        if filtered_d.size == 0:
+            filtered_d = positive_d
+            print(
+                f"No inter-arrival times fell below {cutoff_ps} ps, "
+                "so the plot now uses all positive gaps."
+            )
 
         plt.figure(figsize=(10, 5))
         counts, bins, _ = plt.hist(filtered_d, bins=150, color="purple", alpha=0.7)

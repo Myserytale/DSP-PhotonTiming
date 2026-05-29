@@ -1,21 +1,82 @@
-Step 1: Setup and Safe Data LoadingFirst, we load the data. Since the timestamps are in np.uint64, subtraction can cause dangerous integer underflows if $C1 > C2$. We will cast the timestamps to np.int64 to allow for negative time differences (which just means a photon arrived at C2 before C1).
+# DSP Photon Timing - Thought Process
 
-Step 2: The Fast Windowed Correlation (Task 1)To find the distance, we need the most frequent time delay ($\Delta t$). A nested loop comparing every C1 photon to every C2 photon is $O(N^2)$ and will be exceptionally slow. We can use numpy.searchsorted to quickly find only the C2 photons that arrive within a specific "time window" around each C1 photon.
+## 1. Safe Data Loading
 
-Step 3: Getting the Sharpest Peak (Task 2)
-Now we need to histogram the differences. If you use too many bins, statistical noise will create jagged, false peaks. If you use too few bins, the true peak will smear, reducing your spatial resolution.
+The timestamp files store values as `np.uint64`. That is fine for raw storage, but it becomes a problem as soon as we subtract one timestamp from another. If `C1 > C2`, unsigned subtraction can underflow and wrap around to a huge positive number.
 
-To get the sharpest peak programmatically, we will generate a relatively fine-grained histogram and apply a Gaussian filter. This DSP technique suppresses the high-frequency noise while preserving the true center of the peak.
+To avoid that, the loader converts timestamps to `np.int64` immediately after reading the binary file. That preserves negative time differences, which are physically meaningful here because they simply mean the photon arrived earlier on the second channel.
 
-Step 4: Distance Calculation
-Once your script outputs the optimized dt_c1_c2 (in picoseconds), you can calculate the extra optical path.
+## 2. Fast Windowed Correlation
 
+To estimate the optical path difference, we need the dominant delay between two channels, usually written as $\Delta t$. A naive double loop over all photons in `C1` and `C2` would be $O(N^2)$ and painfully slow.
 
-WHY GAUSSIAN IS NECESSARY:
-In the experiment, photons arrive randomly. When you plot the histogram of time delays ($\Delta t$), it won't look like a perfect, smooth mountain. It will look like a very jagged, spiky mountain because of statistical noise (e.g., one bin might randomly have 5 extra photons just by chance).If you just ask Python to find the absolute maximum value (np.argmax) of the raw histogram, it might accidentally latch onto a random, sharp noise spike slightly to the left or right of the true center.By applying a Gaussian filter first, you melt away those random statistical spikes. The highest point of the smoothed curve will accurately reflect the true, underlying center of the optical delay, giving you a much more precise distance calculation.
+Instead, the analysis uses `numpy.searchsorted` to find only the photons in `C2` that fall inside a chosen time window around each photon in `C1`. That reduces the search space dramatically and keeps the script practical for large datasets.
 
-Step 5: Processing the C1-C3 distance
+## 3. Peak Detection With Smoothing
 
+After we collect the time differences, we place them into a histogram. This shows where the delays cluster. The challenge is that real photon data is noisy:
 
-Step 6: Studying the Periodicity
-To study the periodicity (the time between laser pulses), you don't actually need to cross-correlate C1 with itself using the heavy get_time_differences windowing function.Instead, the standard DSP approach for this is to look at the inter-arrival times—the time difference between consecutive photons. In NumPy, this is done using np.diff(), which is mathematically identical to subtracting the array shifted by one index (x[1:] - x[:-1]).Because photon counting inherently misses some photons, you'll see a massive peak at the fundamental period $T$, and smaller peaks at $2T$, $3T$, etc. Plotting this on a logarithmic scale makes it much easier to analyze the spectral width and position of these secondary peaks.
+- too many bins makes the histogram jagged and spiky,
+- too few bins hides the true peak,
+- random counting noise can create false local maxima.
+
+To make the dominant delay easier to detect, the code builds a fairly fine histogram and then applies a Gaussian filter. That smoothing step suppresses high-frequency noise while keeping the center of the true peak intact.
+
+### Why the Gaussian filter matters
+
+Without smoothing, `np.argmax()` could lock onto a random spike instead of the actual delay peak. The Gaussian filter softens those accidental spikes so the tallest point of the smoothed curve is a better estimate of the real optical delay.
+
+## 4. Turning Delay Into Distance
+
+Once the best delay estimate is found, the extra optical path length can be calculated from the speed of light in the fiber.
+
+$$
+v = \frac{c}{n}
+$$
+
+$$
+d = v \cdot \Delta t
+$$
+
+Here, `n` is the refractive index of the cable, `c` is the speed of light in vacuum, and `\Delta t` is the measured delay in seconds.
+
+## 5. C1-C2 and C1-C3 Comparison
+
+The script runs the same correlation workflow twice:
+
+- once for `C1` vs `C2`,
+- once for `C1` vs `C3`.
+
+Comparing the two recovered distances makes it easier to see whether the channels agree and whether one path has an extra length difference relative to the other.
+
+## 6. Periodicity Study
+
+The third graph is different from the correlation plots. It is not cross-channel delay analysis. Instead, it looks at the time between consecutive photon arrivals on a single channel using `np.diff()`.
+
+That is a standard way to estimate the pulse repetition period of the laser. If the source is periodic, the histogram of inter-arrival times should show a dominant peak near the pulse period `T`, with possible weaker peaks near `2T`, `3T`, and so on.
+
+The plot uses a logarithmic y-axis because photon arrival counts can vary by a lot. The log scale makes the smaller harmonics and the peak width easier to see.
+
+## What The Three Graphs Mean
+
+### Graph 1: C1-C2 Correlation
+
+This graph shows the histogram of time differences between channel `C1` and channel `C2`. The tallest smoothed peak is the most likely delay between the two channels, which is then converted into an extra path length.
+
+### Graph 2: C1-C3 Correlation
+
+This graph does the same analysis for `C1` and `C3`. It is useful for comparing the second path against the first one and checking whether the delay is consistent.
+
+### Graph 3: C1 Periodicity
+
+This graph shows the spacing between consecutive photons on `C1`. It is used to estimate the pulse period of the laser rather than the delay between two channels.
+
+## Summary
+
+The workflow is:
+
+1. load the timestamps safely as signed integers,
+2. find pairwise delays within a time window,
+3. smooth the histogram to identify the strongest peak,
+4. convert the delay into a path length,
+5. inspect the single-channel spacing to estimate periodicity.
