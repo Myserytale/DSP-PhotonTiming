@@ -87,6 +87,24 @@ def find_sharpest_peak(differences, bin_width_ps=50, smooth_sigma=3):
 dt_c1_c2 = find_sharpest_peak(diffs_c1_c2, bin_width_ps=10, smooth_sigma=5)
 
 
+def calculate_extra_path(delta_t_ps, refractive_index=1.6):
+    # Constants
+    c = 299792458  # Speed of light in vacuum (m/s)
+    
+    # Speed of light in the optical cable (v = c/n)
+    v_cable = c / refractive_index
+    
+    # Convert delta_t from picoseconds to seconds
+    delta_t_seconds = delta_t_ps * 1e-12
+    
+    # Calculate extra distance in meters
+    distance_meters = v_cable * delta_t_seconds
+    return distance_meters
+
+distance_c1_c2 = calculate_extra_path(dt_c1_c2)
+print(f"Extra optical path for C1-C2: {distance_c1_c2:.4f} meters")
+
+
 print("\n--- Processing C1-C3 ---")
 # Calculate the raw differences for C1-C3
 diffs_c1_c3 = get_time_differences(c1, c3, window_ps=1000000)
