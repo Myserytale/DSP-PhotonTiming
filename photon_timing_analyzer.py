@@ -91,7 +91,7 @@ class PhotonTimingAnalyzer:
         extra_path_m = self.calculate_extra_path(delta_t_ps)
         return PairAnalysisResult(label=label, delta_t_ps=delta_t_ps, extra_path_m=extra_path_m)
 
-    def study_periodicity(self, t_array: np.ndarray, title: str = "C1 Periodicity") -> None:
+    def study_periodicity(self, t_array: np.ndarray, title: str = "C1 Periodicity") -> tuple[float, float]:
         """Study periodicity by analyzing the time between consecutive photon arrivals."""
         print(f"\n--- Studying Periodicity for {title} ---")
 
@@ -128,3 +128,7 @@ class PhotonTimingAnalyzer:
         if period_ps > 0:
             freq_mhz = (1 / (period_ps * 1e-12)) / 1e6
             print(f"Calculated Frequency: ~{freq_mhz:.2f} MHz")
+        else:
+            freq_mhz = 0.0
+
+        return period_ps, freq_mhz

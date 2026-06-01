@@ -1,0 +1,140 @@
+% Appendix: Key Code Snippets (standalone)
+% Compile with: pdflatex appendix.tex
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{hyperref}
+\usepackage{amsmath}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\definecolor{codebg}{RGB}{245,245,245}
+\definecolor{keyword}{RGB}{40,40,255}
+\definecolor{comment}{RGB}{0,128,0}
+
+\lstdefinestyle{py}{
+  backgroundcolor=\color{codebg},
+  language=Python,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{keyword}\bfseries,
+  commentstyle=\color{comment},
+  breaklines=true,
+  frame=single,
+  showstringspaces=false,
+}
+
+\begin{document}
+
+\section*{Appendix: Key Code Snippets}
+\addcontentsline{toc}{section}{Appendix: Key Code Snippets}
+
+\subsection*{Files referenced}
+\begin{itemize}
+  \item \texttt{timestamp\_repository.py} --- loader for binary timestamps.
+  \item \texttt{photon\_timing\_analyzer.py} --- analysis routines (correlation, peak finding, periodicity).
+  \item \texttt{app.py} --- runner that executes the workflow.
+\end{itemize}
+
+\subsection*{Timestamp loader}
+\textbf{Purpose:} read binary timestamp file and cast to signed integers to avoid underflow.
+\begin{lstlisting}[style=py,caption={timestamp\_repository.py --- load timestamps}]
+def load(self, filename: str) -> np.ndarray:
+    file_path = self.base_dir / filename
+    dtype = np.dtype([("timestamp", np.uint64), ("refIndex", np.uint64)])
+    data = np.fromfile(file_path, dtype=dtype)
+
+    if data.size == 0:
+        raise ValueError(f"No timestamp data found in {file_path}")
+
+    return data["timestamp"].astype(np.int64)
+\end{lstlisting}
+
+\subsection*{Windowed correlation (core algorithm)}
+\textbf{Purpose:} efficiently collect $t_2 - t_1$ for matches inside a search window using \texttt{numpy.searchsorted}.
+\begin{lstlisting}[style=py,caption={photon\_timing\_analyzer.py --- get\_time\_differences}]
+def get_time_differences(self, t1_array: np.ndarray, t2_array: np.ndarray, window_ps: int | None = None) -> np.ndarray:
+    search_window_ps = self.window_ps if window_ps is None else window_ps
+    diffs: list[np.ndarray] = []
+
+    left_indices = np.searchsorted(t2_array, t1_array - search_window_ps, side="left")
+    right_indices = np.searchsorted(t2_array, t1_array + search_window_ps, side="right")
+
+    for index in range(len(t1_array)):
+        start_idx = left_indices[index]
+        end_idx = right_indices[index]
+        if start_idx < end_idx:
+            matches = t2_array[start_idx:end_idx]
+            diffs.append(matches - t1_array[index])
+
+    return np.concatenate(diffs) if diffs else np.array([], dtype=np.int64)
+\end{lstlisting}
+
+\subsection*{Peak finding with Gaussian smoothing}
+\textbf{Purpose:} histogram, smooth, and pick the strongest peak center robust to statistical noise.
+\begin{lstlisting}[style=py,caption={photon\_timing\_analyzer.py --- find\_sharpest\_peak}]
+def find_sharpest_peak(self, differences: np.ndarray, title: str = "Time Delay Correlation", plot: bool = True) -> float:
+    min_val, max_val = differences.min(), differences.max()
+    bins = np.arange(min_val, max_val + self.bin_width_ps, self.bin_width_ps)
+    counts, bin_edges = np.histogram(differences, bins=bins)
+    bin_centers = (bin_edges[:-1] + bin_edges[1:]) / 2
+    smoothed_counts = gaussian_filter1d(counts, sigma=self.smooth_sigma)
+    peak_index = int(np.argmax(smoothed_counts))
+    delta_t = float(bin_centers[peak_index])
+    return delta_t
+\end{lstlisting}
+
+\subsection*{Periodicity study (single-channel)}
+\textbf{Purpose:} estimate laser pulse period and fundamental frequency from inter-arrival times.
+\begin{lstlisting}[style=py,caption={photon\_timing\_analyzer.py --- study\_periodicity}]
+def study_periodicity(self, t_array: np.ndarray, title: str = "C1 Periodicity") -> tuple[float, float]:
+    d_times = np.diff(t_array)
+    positive_d = d_times[d_times > 0]
+    if positive_d.size == 0:
+        raise ValueError("No positive inter-arrival times found")
+
+    cutoff_ps = 100000
+    filtered_d = positive_d[positive_d < cutoff_ps]
+    if filtered_d.size == 0:
+        filtered_d = positive_d  # fallback to all positive gaps
+
+    counts, bins, _ = plt.hist(filtered_d, bins=150)
+    peak_bin_idx = int(np.argmax(counts))
+    period_ps = (bins[peak_bin_idx] + bins[peak_bin_idx + 1]) / 2
+    freq_mhz = (1 / (period_ps * 1e-12)) / 1e6 if period_ps > 0 else 0.0
+    return period_ps, freq_mhz
+\end{lstlisting}
+
+\subsection*{Runner (summary printouts)}
+\textbf{Purpose:} minimal example of how to run the analysis and print the report lines used in the text.
+\begin{lstlisting}[style=py,caption={app.py --- main runner}]
+repository = TimestampRepository(Path(__file__).resolve().parent)
+analyzer = PhotonTimingAnalyzer()
+
+c1 = repository.load("timestamps_C1.bin")
+c2 = repository.load("timestamps_C2.bin")
+c3 = repository.load("timestamps_C3.bin")
+
+result_c1_c3 = analyzer.analyze_pair("C1-C3", c1, c3)
+period_ps, freq_mhz = analyzer.study_periodicity(c1, "C1")
+
+print(f"The calculated extra optical path for C3 relative to C1 is {result_c1_c3.extra_path_m:.4f} meters.")
+print(f"The exact position of the spectral peak occurred at {period_ps:.0f} ps, indicating a fundamental laser frequency of approximately {freq_mhz:.2f} MHz.")
+\end{lstlisting}
+
+\subsection*{Dependencies and run commands}
+Dependencies: \texttt{numpy}, \texttt{scipy}, \texttt{matplotlib}.
+
+\begin{verbatim}
+# from project root
+python -m pip install numpy scipy matplotlib
+python Photon_timing.py
+
+# headless (for CI or automated runs)
+python -c "import matplotlib; matplotlib.use('Agg'); import app; app.main()"
+\end{verbatim}
+
+\subsection*{Notes}
+- Use short focused snippets in the report; link to the repository for full files.
+- If using syntax-highlighting packages like \texttt{minted}, enable shell-escape and replace \texttt{lstlisting} blocks accordingly.
+
+\end{document}
