@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Measuring Cables with Light - Presentation</title>
+    <style>
+        /* Dark Nord Theme Variables */
+        :root {
+            --bg-color: #16191e;
+            --slide-bg: #2e3440;
+            --text-main: #eceff4;
+            --text-muted: #d8dee9;
+            --accent-blue: #88c0d0;
+            --accent-dark-blue: #81a1c1;
+            --accent-purple: #b48ead;
+            --accent-green: #a3be8c;
+            --accent-red: #bf616a;
+            --accent-yellow: #ebcb8b;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Open Sans", "Helvetica Neue", sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        /* Abstract Background Decoration */
+        .bg-decoration {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+            background: 
+                radial-gradient(circle at 15% 50%, rgba(136, 192, 208, 0.05) 0%, transparent 50%),
+                radial-gradient(circle at 85% 30%, rgba(180, 142, 173, 0.05) 0%, transparent 50%);
+        }
+
+        .presentation-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            perspective: 1000px;
+            z-index: 1;
+        }
+
+        .slide {
+            position: absolute;
+            width: 85%;
+            height: 85%;
+            max-width: 1300px;
+            background-color: rgba(46, 52, 64, 0.95);
+            border-radius: 12px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            padding: 3rem 4rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            opacity: 0;
+            transform: scale(0.9) translateX(100px);
+            transition: all 0.6s cubic-bezier(0.25, 1, 0.5, 1);
+            pointer-events: none;
+            border-left: 4px solid var(--accent-blue);
+        }
+
+        .slide.maximized {
+            padding: 0;
+            border-left: none;
+            background-color: transparent;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.8);
+            width: 95%;
+            height: 90%;
+            max-width: 100%;
+            margin-top: -2rem;
+        }
+
+        .slide.active {
+            opacity: 1;
+            transform: scale(1) translateX(0);
+            pointer-events: auto;
+            z-index: 10;
+        }
+
+        .slide.previous {
+            transform: scale(0.9) translateX(-100px);
+        }
+
+        h1 {
+            color: var(--accent-blue);
+            font-size: 3.5rem;
+            margin-bottom: 1.5rem;
+            line-height: 1.2;
+            font-weight: 700;
+        }
+
+        h2 {
+            color: var(--accent-dark-blue);
+            font-size: 2.5rem;
+            margin-bottom: 2rem;
+            border-bottom: 2px solid rgba(129, 161, 193, 0.3);
+            padding-bottom: 0.5rem;
+        }
+
+        p, li {
+            font-size: 1.4rem;
+            line-height: 1.6;
+            color: var(--text-muted);
+            margin-bottom: 1rem;
+        }
+
+        ul {
+            margin-left: 2rem;
+            margin-bottom: 1.5rem;
+        }
+
+        li::marker {
+            color: var(--accent-purple);
+        }
+
+        .highlight {
+            color: var(--accent-yellow);
+            font-weight: 600;
+        }
+
+        .code-inline {
+            background: rgba(0,0,0,0.3);
+            padding: 0.2rem 0.5rem;
+            border-radius: 4px;
+            font-family: monospace;
+            color: var(--accent-purple);
+        }
+
+        .math-block {
+            background: rgba(0,0,0,0.2);
+            padding: 1.5rem;
+            border-radius: 8px;
+            text-align: center;
+            font-size: 1.8rem;
+            margin: 1.5rem 0;
+            font-family: "Times New Roman", Times, serif;
+            font-style: italic;
+            color: var(--accent-green);
+        }
+
+        .grid-2col {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+            margin-top: 1rem;
+            align-items: center;
+        }
+
+        .graph-container {
+            background: white;
+            border-radius: 8px;
+            padding: 1rem;
+            text-align: center;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .graph-container img {
+            max-width: 100%;
+            max-height: 450px;
+            object-fit: contain;
+        }
+
+        .maximized-graph-container {
+            width: 100%;
+            height: 100%;
+            background: white;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+        }
+
+        .maximized-graph-container img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+        
+        .card {
+            background: rgba(22, 25, 30, 0.6);
+            padding: 1.5rem;
+            border-radius: 8px;
+            border-top: 3px solid var(--accent-dark-blue);
+        }
+
+        .card h3 {
+            color: var(--accent-blue);
+            margin-bottom: 1rem;
+            font-size: 1.5rem;
+        }
+
+        /* Controls / Indicators */
+        .controls {
+            position: absolute;
+            bottom: 2rem;
+            right: 3rem;
+            display: flex;
+            gap: 1rem;
+            z-index: 20;
+        }
+
+        .btn {
+            background: transparent;
+            border: 1px solid var(--accent-dark-blue);
+            color: var(--text-main);
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .btn:hover {
+            background: rgba(129, 161, 193, 0.2);
+            transform: scale(1.1);
+        }
+
+        .progress-bar {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            height: 4px;
+            background: var(--accent-blue);
+            transition: width 0.3s;
+            z-index: 20;
+        }
+        
+        .slide-number {
+            position: absolute;
+            bottom: 2.5rem;
+            left: 3rem;
+            font-size: 1.2rem;
+            color: var(--accent-dark-blue);
+            font-family: monospace;
+            z-index: 20;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="bg-decoration"></div>
+
+    <div class="presentation-container" id="presentation">
+        
+        <!-- Slide 1 -->
+        <div class="slide active">
+            <h1>Measuring Cables with Light</h1>
+            <p style="font-size: 1.8rem; color: var(--accent-dark-blue);">Using Photons to Find Hidden Distances</p>
+            <div style="margin-top: 4rem;">
+                <p><strong>The Project:</strong> Timing light particles to calculate exact cable lengths.</p>
+                <p><strong>The Challenge:</strong> Cleaning up messy, real-world hardware data.</p>
+            </div>
+        </div>
+
+        <!-- Slide 2 -->
+        <div class="slide">
+            <h2>The Goal: A High-Speed Race</h2>
+            <p>Imagine you have three very long optical cables coiled up. How do you find out exactly how long they are without unrolling them?</p>
+            <div class="grid-2col">
+                <div class="card">
+                    <h3>The Idea</h3>
+                    <p>We shoot tiny, individual particles of light (photons) down the cables at the exact same time.</p>
+                </div>
+                <div class="card">
+                    <h3>The Math</h3>
+                    <p>If we know exactly how fast light travels, we can use a highly accurate stopwatch to see who finishes the race first. The time difference tells us the extra distance.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 2.5 -->
+        <div class="slide">
+            <h2>The Three Core Scientific Studies</h2>
+            <p>To solve this, our project is broken down into three distinct data analysis goals:</p>
+            <div class="card" style="margin-bottom: 1rem; border-top-color: var(--accent-blue);">
+                <h3 style="margin-bottom: 0.5rem;">1. Study the Time Correlation</h3>
+                <p>We must find the exact time delays between the arrival of photons on the reference cable (C1) and the secondary cables (C2 and C3).</p>
+            </div>
+            <div class="card" style="margin-bottom: 1rem; border-top-color: var(--accent-green);">
+                <h3 style="margin-bottom: 0.5rem;">2. Determine the Extra Optical Path</h3>
+                <p>Once we have the time correlation, we must calculate the physical distance. This assumes a <strong>Refractive Index of 1.6</strong> for the optical cables.</p>
+            </div>
+            <div class="card" style="border-top-color: var(--accent-purple);">
+                <h3 style="margin-bottom: 0.5rem;">3. Study the Laser's Periodicity</h3>
+                <p>By analyzing the position and width of the spectral peak of inter-arrival times on a single cable, we can figure out the heartbeat (frequency) of the laser source.</p>
+            </div>
+        </div>
+
+        <!-- Slide 3 -->
+        <div class="slide">
+            <h2>The Speed Limit (Refractive Index)</h2>
+            <div class="grid-2col">
+                <div>
+                    <h3>Why Refractive Index Matters</h3>
+                    <p>Light is incredibly fast in a vacuum, but it slows down when traveling through glass. The <strong>Refractive Index (n = 1.6)</strong> tells us exactly how much it slows down in our specific cables.</p>
+                    <p>Without this number, a time delay is useless. With <span class="code-inline">n = 1.6</span>, we calculate the photons travel at exactly <span class="highlight">187,370,286 meters per second!</span></p>
+                </div>
+                <div class="card" style="border-top-color: var(--accent-green);">
+                    <h3>The Formula</h3>
+                    <p>Because we know the exact speed in the cable, the math becomes simple:</p>
+                    <div class="math-block" style="font-size: 1.4rem;">Distance = Speed × Time Delay</div>
+                    <p>By determining the Time Delay, we instantly multiply it by our speed to find the hidden physical <em>Distance</em>.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 4 -->
+        <div class="slide">
+            <h2>The Messy Real World (Jitter)</h2>
+            <p>In a perfect world, all photons would cross the finish line at the exact same millisecond. But the real world is messy.</p>
+            <div class="card" style="border-top-color: var(--accent-purple);">
+                <ul>
+                    <li>The electronics aren't perfect (they stutter slightly).</li>
+                    <li>The quantum world is naturally fuzzy.</li>
+                </ul>
+                <p><strong>The Result:</strong> Instead of one clean finish time, we get a messy "cluster" or "cloud" of arrival times. Our software's job is to see through the fog and find the true center of the cloud.</p>
+            </div>
+        </div>
+
+        <!-- Slide 5 -->
+        <div class="slide">
+            <h2>Data Nightmares (The Bugs)</h2>
+            <p>Before we could do the math, the hardware handed us millions of timestamps—but the data was broken!</p>
+            <div class="grid-2col">
+                <div class="card" style="border-top-color: var(--accent-red);">
+                    <h3 style="color: var(--accent-red);">Bug 1: Math Crashes</h3>
+                    <p>The hardware only understood positive numbers. When we subtracted times and got a negative number (meaning one photon beat the other), the computer crashed! We had to rewrite the data format so it understood negatives.</p>
+                </div>
+                <div class="card" style="border-top-color: var(--accent-red);">
+                    <h3 style="color: var(--accent-red);">Bug 2: Out of Order</h3>
+                    <p>Imagine reading a book where the pages are shuffled. The hardware sometimes flushed its memory randomly, giving us the times out of order. We had to write a sorting program just to read the timeline correctly.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 6 -->
+        <div class="slide">
+            <h2>The Windowing Trick (Saving Time)</h2>
+            <p>We had to compare millions of photons from Cable 1 with millions from Cable 2 to find matching pairs. Checking every single combination would take the computer forever.</p>
+            <div class="grid-2col">
+                <div class="card" style="border-top-color: var(--accent-red);">
+                    <h3 style="color: var(--accent-red);">The Slow Way (Brute Force)</h3>
+                    <p>Imagine trying to find your friend at the finish line of a marathon. The slow way is asking <em>every single runner</em> if they are your friend, starting from the 1st place winner all the way to the very last finisher.</p>
+                </div>
+                <div class="card" style="border-top-color: var(--accent-green);">
+                    <h3 style="color: var(--accent-green);">The Fast Way (Windowing)</h3>
+                    <p>If you know your friend runs about a 3-hour marathon, you only check the people who finish <strong>between 2:59 and 3:01</strong>. This narrow timeframe is a "Window."</p>
+                    <p style="margin-top: 1rem; color: var(--text-main);">We told the computer to draw a tiny "time window" around each Cable 1 photon, and only look for Cable 2 photons that arrived in that exact split second. It skipped millions of useless checks and made the software incredibly fast!</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 6.5 -->
+        <div class="slide">
+            <h2>The Windowing Code Snippet</h2>
+            <p>Here is the actual Python code from <span class="code-inline">photon_timing_analyzer.py</span> that made the software lightning fast using binary search.</p>
+            <div class="card" style="border-top-color: var(--accent-blue); padding: 2rem;">
+                <pre style="color: var(--text-main); font-family: monospace; font-size: 1.2rem; overflow-x: auto; line-height: 1.5;">
+<span style="color: var(--accent-purple);">def</span> <span style="color: var(--accent-blue);">get_time_differences</span>(self, t1_array, t2_array, search_window_ps):
+    <span style="color: #616e88;"># Draw the left and right boundaries of our 'time window'</span>
+    left_indices = np.searchsorted(t2_array, t1_array - search_window_ps, side=<span style="color: var(--accent-green);">"left"</span>)
+    right_indices = np.searchsorted(t2_array, t1_array + search_window_ps, side=<span style="color: var(--accent-green);">"right"</span>)
+
+    <span style="color: var(--accent-purple);">for</span> index <span style="color: var(--accent-purple);">in</span> <span style="color: var(--accent-blue);">range</span>(<span style="color: var(--accent-blue);">len</span>(t1_array)):
+        start_idx = left_indices[index]
+        end_idx = right_indices[index]
+
+        <span style="color: var(--accent-purple);">if</span> start_idx &lt; end_idx:
+            <span style="color: #616e88;"># Only grab the photons that arrived inside the window!</span>
+            matches = t2_array[start_idx:end_idx]
+            diffs.append(matches - t1_array[index])
+                </pre>
+            </div>
+        </div>
+
+        <!-- Slide 7 -->
+        <div class="slide">
+            <h2>Cleaning the Picture (Smoothing)</h2>
+            <p>Even after finding the pairs, if you plot the time delays on a graph, it looks like a jagged, noisy mountain range. If we just picked the highest spike, we'd be wrong.</p>
+            <div class="card" style="border-top-color: var(--accent-blue);">
+                <h3>The Solution: Blur It!</h3>
+                <p>We applied a mathematical trick called a <strong>Gaussian Filter</strong>.</p>
+                <p>Think of it like applying a blur effect to a grainy photograph. The jagged random spikes are ignored, leaving behind one beautiful, clean curve. The top of that curve gives us the exact, true time delay.</p>
+            </div>
+        </div>
+
+        <!-- Slide 8 -->
+        <div class="slide">
+            <h2>Graph 1: Cable 2 Results</h2>
+            <div class="grid-2col">
+                <div>
+                    <p>This graph shows the difference in time between Cable 1 and Cable 2.</p>
+                    <ul>
+                        <li><strong>The Grey Bars:</strong> The raw, messy, jittery data. Notice the random high spikes!</li>
+                        <li><strong>The Red Line:</strong> Our smoothed out "blur" effect finding the true mountain top.</li>
+                        <li><strong>The Blue Line:</strong> The exact mathematical center!</li>
+                    </ul>
+                    <div class="card" style="border-top-color: var(--accent-blue); padding: 1rem;">
+                        <p style="margin:0;"><strong>Delay:</strong> 11,175 picoseconds</p>
+                    </div>
+                </div>
+                <div class="graph-container">
+                    <img src="Figure_1.svg" alt="Graph showing time delay correlation for C1-C2">
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 8.5 (Maximized) -->
+        <div class="slide maximized">
+            <div class="maximized-graph-container">
+                <img src="Figure_1.svg" alt="Maximized Graph showing time delay correlation for C1-C2">
+            </div>
+        </div>
+
+        <!-- Slide 9 -->
+        <div class="slide">
+            <h2>Graph 2: Cable 3 Results</h2>
+            <div class="grid-2col">
+                <div>
+                    <p>We ran the exact same program to compare Cable 1 against Cable 3.</p>
+                    <p>Once again, the software successfully cut through the noise, ignored the false peaks, and found the true delay.</p>
+                    <div class="card" style="border-top-color: var(--accent-purple); padding: 1rem; margin-top: 1rem;">
+                        <p style="margin:0;"><strong>Delay:</strong> 9,895 picoseconds</p>
+                    </div>
+                </div>
+                <div class="graph-container">
+                    <img src="Figure_2.svg" alt="Graph showing time delay correlation for C1-C3">
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 9.5 (Maximized) -->
+        <div class="slide maximized">
+            <div class="maximized-graph-container">
+                <img src="Figure_2.svg" alt="Maximized Graph showing time delay correlation for C1-C3">
+            </div>
+        </div>
+
+        <!-- Slide 10 -->
+        <div class="slide">
+            <h2>Graph 3: The Heartbeat of the Laser</h2>
+            <div class="grid-2col">
+                <div>
+                    <p>Instead of comparing cables, we stared at a single cable to see how often the laser was firing.</p>
+                    <p>This graph has a logarithmic scale. The giant purple wall shows the time gap between every single photon arriving.</p>
+                    <p>The gap is <strong>5,950,668 picoseconds</strong>.</p>
+                </div>
+                <div class="graph-container">
+                    <img src="Figure_3.svg" alt="Graph showing laser periodicity on log scale">
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 10.5 (Maximized) -->
+        <div class="slide maximized">
+            <div class="maximized-graph-container">
+                <img src="Figure_3.svg" alt="Maximized Graph showing laser periodicity on log scale">
+            </div>
+        </div>
+
+        <!-- Slide 11 -->
+        <div class="slide">
+            <h2>Final Python Script Output</h2>
+            <p>Using the exact time delays we found, the Python script calculated the final physical hidden lengths using the speed of light.</p>
+            <div class="grid-2col">
+                <div class="card">
+                    <h3>The Cable Distances</h3>
+                    <p><strong>Cable 2 is longer by:</strong> <span class="highlight">2.0939 meters</span></p>
+                    <p><strong>Cable 3 is longer by:</strong> <span class="highlight">1.8540 meters</span></p>
+                    <p style="margin-top: 1rem;">This means the physical difference between Cable 2 and Cable 3 is exactly <strong>0.2398 meters</strong>.</p>
+                </div>
+                <div class="card" style="border-top-color: var(--accent-yellow);">
+                    <h3>The Laser Frequency</h3>
+                    <p>By dividing 1 second by the time gap (5,950,668 ps), we found the laser's operational frequency.</p>
+                    <p>The laser "beats" exactly <span class="highlight">170,000 times per second!</span> (0.17 MHz)</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 12 -->
+        <div class="slide">
+            <h2>Summary</h2>
+            <div class="card" style="margin-bottom: 2rem; border-top-color: var(--accent-green);">
+                <p>We took millions of broken, noisy, chaotic data points from highly sensitive hardware and used software tricks to clean it up.</p>
+            </div>
+            <ul>
+                <li>We fixed crashes and sorted mixed-up timelines.</li>
+                <li>We used shortcuts to make the math run incredibly fast.</li>
+                <li>We used Gaussian blur to smooth out the noise and graphs to prove it.</li>
+                <li>We found exact physical distances down to the millimeter without ever touching a tape measure.</li>
+            </ul>
+            <p style="text-align: center; margin-top: 3rem; font-style: italic; color: var(--accent-dark-blue);">End of Presentation</p>
+        </div>
+
+    </div>
+
+    <!-- UI Elements -->
+    <div class="slide-number" id="slide-num">1 / 17</div>
+    <div class="progress-bar" id="progress"></div>
+    <div class="controls">
+        <button class="btn" id="prev-btn" aria-label="Previous Slide">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <button class="btn" id="next-btn" aria-label="Next Slide">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+    </div>
+
+    <script>
+        const slides = document.querySelectorAll('.slide');
+        const totalSlides = slides.length;
+        let currentSlide = 0;
+
+        const nextBtn = document.getElementById('next-btn');
+        const prevBtn = document.getElementById('prev-btn');
+        const progressBar = document.getElementById('progress');
+        const slideNum = document.getElementById('slide-num');
+
+        function updateSlides() {
+            slides.forEach((slide, index) => {
+                slide.classList.remove('active', 'previous');
+                if (index === currentSlide) {
+                    slide.classList.add('active');
+                } else if (index < currentSlide) {
+                    slide.classList.add('previous');
+                }
+            });
+
+            // Update UI
+            const progressPercentage = ((currentSlide + 1) / totalSlides) * 100;
+            progressBar.style.width = `${progressPercentage}%`;
+            slideNum.textContent = `${currentSlide + 1} / ${totalSlides}`;
+        }
+
+        function nextSlide() {
+            if (currentSlide < totalSlides - 1) {
+                currentSlide++;
+                updateSlides();
+            }
+        }
+
+        function prevSlide() {
+            if (currentSlide > 0) {
+                currentSlide--;
+                updateSlides();
+            }
+        }
+
+        // Event Listeners
+        nextBtn.addEventListener('click', nextSlide);
+        prevBtn.addEventListener('click', prevSlide);
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'ArrowDown') {
+                nextSlide();
+            } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                prevSlide();
+            }
+        });
+
+        // Click on background to advance
+        document.querySelector('.presentation-container').addEventListener('click', (e) => {
+            if (e.target === document.querySelector('.presentation-container')) {
+                nextSlide();
+            }
+        });
+
+        // Initialize
+        updateSlides();
+    </script>
+</body>
+</html>
