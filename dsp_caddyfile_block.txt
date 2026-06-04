@@ -1,0 +1,6 @@
+    handle_path /dsp* {
+        root * /home/lev/server/dsp
+        file_server {
+                index presentation.html
+        }
+    }
